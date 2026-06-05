@@ -1,0 +1,317 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrgStatus {
+  ACTIVE
+  DISABLED
+}
+
+model Org {
+  id           String @id @default(uuid())
+  name         String
+  slug         String @unique
+  email        String @unique
+  widgetApiKey String @unique @default(uuid())
+
+  status OrgStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         User[]
+  chatSessions  ChatSession[]
+  documents     Document[]
+  tickets       Ticket[]
+  subscriptions Subscription[]
+  usageLogs     UsageLog[]
+
+  orgUsage OrgUsage?
+}
+
+model OrgUsage {
+  orgId          String @id
+  totalMessages  Int    @default(0)
+  totalAIQueries Int    @default(0)
+  totalTickets   Int    @default(0)
+  totalDocuments Int    @default(0)
+
+  org Org @relation(fields: [orgId], references: [id])
+}
+
+model User {
+  id    String @id @default(uuid())
+  name  String
+  email String @unique
+
+  passwordHash String?
+  role         Role
+  status       String  @default("INVITED")
+
+  orgId String?
+
+  inviteTokenHash      String?
+  inviteTokenExpiresAt DateTime?
+
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  lastAssignedAt DateTime?
+
+  org Org? @relation(fields: [orgId], references: [id])
+
+  chatSessions ChatSession[] @relation("UserChatSessions")
+  documents    Document[]
+  tickets      Ticket[]
+  ticketNotes  TicketNote[]
+}
+
+enum ChatState {
+  IDLE
+  IN_SERVICE
+  TICKET_CREATED
+  AGENT_HANDOVER
+}
+
+model ChatSession {
+  id          String  @id @default(uuid())
+  orgId       String
+  visitorId   String?
+  visitorName String?
+  createdById String?
+  title       String?
+  status      String  @default("active")
+
+  state          ChatState @default(IDLE)
+  currentService String? // "account" | "billing" | "technical" | "orders"
+  currentIssue   String?
+  questionIndex  Int?
+  answers        Json? // { q1: "...", q2: "...", q3: "..." }
+  tickets        Ticket[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages ChatMessage[]
+
+  org       Org   @relation(fields: [orgId], references: [id])
+  createdBy User? @relation("UserChatSessions", fields: [createdById], references: [id])
+}
+
+model ChatMessage {
+  id        String @id @default(uuid())
+  sessionId String
+
+  senderType MessageSender?
+  senderId   String? // User.id for AGENT, null for AI, visitorId for customer
+
+  text      String?
+  fileUrl   String?
+  fileName  String?
+  fileType  String?
+
+  createdAt DateTime @default(now())
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+}
+
+enum MessageSender {
+  CUSTOMER
+  AGENT
+  AI
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  AGENT
+  CUSTOMER
+  SUPER_ADMIN
+}
+
+model Document {
+  id        String   @id @default(uuid())
+  orgId     String
+  userId    String
+  title     String
+  fileKey   String
+  fileSize  Int?
+  fileType  String?
+
+  status    String   @default("pending") // pending | processing | completed | failed
+  ingestionStep String?  // downloading | extracting | chunking | embedding | upserting
+  errorMessage  String?
+  vectorCount   Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org  Org  @relation(fields: [orgId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+  ingestionLogs DocumentIngestionLog[]
+
+  @@index([orgId])
+}
+
+model DocumentIngestionLog {
+  id          String   @id @default(uuid())
+  documentId  String
+  step        String
+  message     String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id])
+
+  @@index([documentId])
+}
+
+model Ticket {
+  id    String @id @default(uuid())
+  orgId String
+
+  userId    String?
+  sessionId String
+
+  serviceType String
+  subject     String
+  description String
+  answers     Json
+
+  priority TicketPriority @default(MEDIUM)
+  status   TicketStatus   @default(OPEN)
+
+  /**
+   * ─────────────
+   * Lifecycle facts
+   * ─────────────
+   */
+  createdAt            DateTime  @default(now()) // openedAt
+  updatedAt            DateTime  @updatedAt
+  firstAgentResponseAt DateTime?
+  resolvedAt           DateTime?
+  closedAt             DateTime?
+
+  /**
+   * ─────────────
+   * SLA snapshot
+   * ─────────────
+   */
+  slaPriority          TicketPriority
+  slaFirstResponseMins Int
+  slaResolutionMins    Int
+
+  /**
+   * ─────────────
+   * SLA deadlines
+   * ─────────────
+   */
+  firstResponseDueAt DateTime
+  resolutionDueAt    DateTime
+
+  /**
+   * ─────────────
+   * SLA accounting
+   * ─────────────
+   */
+  resolutionTimeConsumedMins Int       @default(0)
+  lastSlaClockStartedAt      DateTime?
+
+  /**
+   * ─────────────
+   * SLA outcomes
+   * ─────────────
+   */
+  firstResponseBreached Boolean @default(false)
+  resolutionBreached    Boolean @default(false)
+
+  /**
+   * ─────────────
+   * Relations
+   * ─────────────
+   */
+  org     Org         @relation(fields: [orgId], references: [id])
+  user    User?       @relation(fields: [userId], references: [id])
+  session ChatSession @relation(fields: [sessionId], references: [id])
+
+  notes TicketNote[]
+
+  @@index([orgId, createdAt])
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model TicketNote {
+  id        String   @id @default(uuid())
+  ticketId  String
+  agentId   String
+  content   String
+  createdAt DateTime @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  agent  User   @relation(fields: [agentId], references: [id])
+
+  @@index([ticketId])
+}
+
+model SubscriptionPlan {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  monthlyPrice Int
+  maxDocuments Int
+  maxMessages  Int
+  maxTickets   Int
+  maxAgents    Int
+  maxStorageMB Int
+  createdAt    DateTime @default(now())
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id        String   @id @default(uuid())
+  orgId     String   @unique
+  planId    String
+  startedAt DateTime @default(now())
+  expiresAt DateTime
+
+  org  Org              @relation(fields: [orgId], references: [id])
+  plan SubscriptionPlan @relation(fields: [planId], references: [id])
+}
+
+model UsageLog {
+  id        String    @id @default(uuid())
+  orgId     String
+  type      UsageType
+  count     Int
+  meta      Json?
+  createdAt DateTime  @default(now())
+
+  org Org @relation(fields: [orgId], references: [id])
+}
+
+enum UsageType {
+  CHAT_MESSAGE
+  AI_QUERY
+  DOCUMENT_UPLOAD
+  VECTOR_UPSERT
+  TICKET_CREATED
+}
