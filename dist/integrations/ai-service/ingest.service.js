@@ -1,0 +1,12 @@
+import axios from "axios";
+const INGEST_URL = process.env.FASTAPI_INGEST_URL || "http://localhost:8000/v1/ingest/document";
+export const triggerDocumentIngestion = async (payload) => {
+    try {
+        const res = await axios.post(INGEST_URL, payload, { headers: { "Content-Type": "application/json" }, timeout: 60000 });
+        return res.data;
+    }
+    catch (err) {
+        console.error("FastAPI ingestion error:", err?.response?.data || err.message);
+        return { status: "failed_to_start" };
+    }
+};
