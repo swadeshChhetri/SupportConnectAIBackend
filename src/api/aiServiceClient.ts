@@ -106,7 +106,7 @@ export async function askAIService(params: {
   }
 
   let attempt = 0;
-  const maxAttempts = 3;
+  const maxAttempts = 5;
 
   while (attempt < maxAttempts) {
     try {

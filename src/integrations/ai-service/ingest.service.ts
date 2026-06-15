@@ -1,6 +1,7 @@
 import axios from "axios";
 
-const INGEST_URL = process.env.FASTAPI_INGEST_URL || "http://localhost:8000/v1/ingest/document";
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL || "http://localhost:8000";
+const INGEST_URL = process.env.FASTAPI_INGEST_URL || `${AI_SERVICE_URL}/v1/ingest/document`;
 
 export const triggerDocumentIngestion = async (payload: {
   documentId: string;
