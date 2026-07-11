@@ -28,6 +28,9 @@ async function start() {
         methods: ["GET", "POST"],
         credentials: true,
       },
+      pingTimeout: 60000, // 60s timeout to handle Render's CPU throttling/network delays
+      pingInterval: 25000, // 25s ping interval
+      connectionStateRecovery: {}, // Enable session recovery on temporary disconnects
     });
 
     app.set("io", io);
