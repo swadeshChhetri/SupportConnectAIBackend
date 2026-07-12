@@ -2,7 +2,7 @@ import axios from "axios";
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_MODEL = "llama-3.3-70b-versatile";
+const GROQ_MODEL = "llama-3.1-8b-instant";
 
 if (!GROQ_API_KEY) {
   console.warn("⚠️ Missing GROQ_API_KEY environment variable!");
@@ -52,7 +52,7 @@ export async function* generateAIResponseStream(userMessage: string) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "llama-3.3-70b-versatile",
+      model: "llama-3.1-8b-instant",
       stream: true,             // IMPORTANT
       messages: [
         { role: "system", content: "You are a helpful AI assistant." },
